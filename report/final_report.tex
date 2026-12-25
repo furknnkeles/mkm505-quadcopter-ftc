@@ -1,0 +1,598 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[turkish,shorthands=:!]{babel}
+\usepackage[margin=2.1cm,top=2.3cm,bottom=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{caption}
+\usepackage{hyperref}
+
+\definecolor{navy}{RGB}{27,54,93}
+\definecolor{slate}{RGB}{70,95,130}
+\definecolor{softbg}{RGB}{242,245,250}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=navy,
+    urlcolor=slate,
+    citecolor=navy,
+    pdftitle={Quadcopter icin Ariza Toleransli Irtifa Kontrolu},
+    pdfauthor={MKM505E Proje Ekibi}
+}
+
+\graphicspath{
+    {../results/figures/}
+    {../results/figures/model/}
+    {../results/figures/compare/}
+    {../results/figures/config/}
+}
+
+\captionsetup{font=small,labelfont={bf,color=navy}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{slate}MKM505E -- İleri Mekatronik Kontrol Yöntemleri}
+\fancyhead[R]{\small\color{slate}Quadcopter için Arıza Toleranslı İrtifa Kontrolü}
+\fancyfoot[C]{\small\color{slate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+% ==================================================================== KAPAK
+\begin{titlepage}
+    \centering
+    \vspace*{0.8cm}
+    {\Large\bfseries\color{navy} İSTANBUL TEKNİK ÜNİVERSİTESİ\par}
+    \vspace{0.25cm}
+    {\large MKM505E -- İleri Mekatronik Kontrol Yöntemleri\par}
+    {\normalsize Prof. Dr. İlhan KOCAARSLAN\par}
+
+    \vspace{1.0cm}
+    \noindent\colorbox{navy}{%
+        \parbox{\dimexpr\textwidth-2\fboxsep\relax}{%
+            \centering\vspace{0.75cm}
+            {\huge\bfseries\color{white} Quadcopter için Arıza Toleranslı İrtifa Kontrolü\par}
+            \vspace{0.3cm}
+            {\large\color{softbg} İki Kontrolcü (LQR, PID) ve Üç Aktif FTC Yönteminin\\
+            (Parite+RLS, Çoklu EKF, SMO) Sistematik Karşılaştırması\par}
+            \vspace{0.75cm}
+        }%
+    }
+
+    \vspace{1.0cm}
+    {\large\bfseries Proje Ekibi\par}
+    \vspace{0.3cm}
+    \begin{tabular}{ll}
+        \toprule
+        \textbf{Ad Soyad} & \textbf{Öğrenci Numarası} \\
+        \midrule
+        Levent Emre NALİCİ & 518251033 \\
+        Muhammed Furkan KELEŞ & 504251147 \\
+        Ali Muaz MAZAK & 504251154 \\
+        Abdullah Kadir SEVER & 504261133 \\
+        Beyza ÖZ & 504251152 \\
+        \bottomrule
+    \end{tabular}
+
+    \vspace{0.9cm}
+    \includegraphics[width=0.80\textwidth,height=0.33\textheight,keepaspectratio]{compare_z_step.png}
+
+    \vfill
+    {\large\color{slate} 24 Aralık 2026\par}
+\end{titlepage}
+
+% ==================================================================== OZET
+\section*{Özet}
+\addcontentsline{toc}{section}{Özet}
+
+\noindent\fcolorbox{navy}{softbg}{%
+    \parbox{\dimexpr\textwidth-2\fboxsep-2\fboxrule\relax}{%
+        \vspace{0.15cm}
+        \input{tab/abstract_numbers.tex}
+        \vspace{0.15cm}
+    }%
+}
+
+Bu raporda, bir quadcopterin birincil irtifa sensöründe (barometre) meydana gelen bias ve rampa (drift) arızaları altında, iki farklı kaskat uçuş kontrolcüsü (LQR ve PID) ile üç farklı aktif arıza toleranslı kontrol (FTC) yaklaşımının (Parite Uzayı + RLS, Çoklu Genişletilmiş Kalman Filtresi Bankası ve Kayan Kipli Gözleyici -- SMO) altı kombinasyonu ortak bir 6 serbestlik dereceli doğrusal olmayan MATLAB/Simulink modeli üzerinde karşılaştırılmıştır. Tüm algoritmalar hem \texttt{sim/quad\_ftc.slx} Simulink modelinde hem de saf MATLAB ve Python ikizlerinde birebir aynı matematikle uygulanmış, gürültüsüz koşulda Simulink ile saf MATLAB döngüsü arasında makine hassasiyetinde ($0.00\times 10^{0}$) tam eşdeğerlik doğrulanmıştır. Deney matrisindeki 102 Simulink koşusunda (arızasız, manevra, basamak genlik taraması, rampa, $2\times$ gürültü, $+\%10$ kütle uyuşmazlığı ve 5 gürültü tohumu) FTC tasarımları kâhin gürültü bilgisi olmadan (nominal $P_{\mathrm{alt}}.R$ ile) test edilmiş, hiçbir koşuda yanlış alarm oluşmamıştır.
+
+\tableofcontents
+\newpage
+
+% ==================================================================== BOLUM 1
+\section{Giriş, Problem Tanımı ve Literatür Özeti}
+
+\subsection{Problem ve Motivasyon}
+Küçük döner kanatlı insansız hava araçlarında (İHA / quadcopter) irtifa kontrol döngüsü birincil olarak barometre ölçümünü geri besler. Barometrede oluşan bir sabit bias veya zamanla büyüyen drift (rampa) arızası, kontrolcünün hatalı itki komutları üretmesine ve aracın referans irtifadan kalıcı olarak sapmasına yol açar. Örneğin $z_{\mathrm{ref}} = 5\,$m asılı uçuşta $-1\,$m büyüklüğünde bir bias oluştuğunda barometre $4\,$m ölçer ve FTC kapalıyken kontrolcü gerçek irtifayı $6\,$m'ye taşır.
+
+Aynı tipten üçlü donanımsal artıklık (çoğunluk oylaması), küçük İHA'larda ağırlık, maliyet ve güç tüketimini artırır \cite{isermann2006}. Bu projede ise araçta zaten bulunan farklı fiziksel prensiplere sahip yardımcı ölçümler (radar altimetre ve GPS) \emph{benzer olmayan (dissimilar) artıklık} ve model tabanlı aktif FTC algoritmaları için kullanılır.
+
+\subsection{Araştırma Sorusu ve Kapsam}
+Çalışmanın temel araştırma sorusu şudur: \emph{``İki temel kontrolcü (LQR, PID) ile üç aktif FTC yönteminden (Parite+RLS, Çoklu EKF, SMO) oluşan altı konfigürasyondan hangisi, barometre bias ve rampa arızasının irtifa kontrol performansı üzerindeki etkisini en iyi şekilde azaltır?''}
+
+Katkı yeni bir kontrolcü türetmekten ziyade; farklı literatür çalışmalarındaki üç yaklaşımı aynı doğrusal olmayan quadcopter modeli, aynı arıza ve gürültü koşulları, kâhin bilgisi içermeyen ortak testler ve ortak nicel ölçütlerle adil biçimde karşılaştırmaktır.
+
+\subsection{Literatür Özeti}
+\begin{itemize}
+    \item \textbf{Han, Wang ve Shen (2018) \cite{han2018}:} Quadcopter eyleyici arızalarını kestirmek için parite uzayı artığı ile özyinelemeli en küçük kareleri (RLS) birleştirmiştir. Bu projede algoritmik yapı sensör arızasına uyarlanmıştır.
+    \item \textbf{Patan ve Çalışkan (2022) \cite{patan2022}:} Sensör bias arızaları altında EKF, UKF ve CKF kestirim performanslarını karşılaştırmıştır. Bu projede ise tek bir filtre türü yerine paralel çalışan \emph{çoklu EKF bankası} ve sanal irtifa sensörü yapısı kullanılmıştır.
+    \item \textbf{Wang, Huang ve Zhang (2021) \cite{wang2021} ve Nguyen \& Pitakwatchara (2023) \cite{nguyen2023}:} Sensör arızaları ve dış bozucular altında gözleyici tabanlı aktif FTC tasarımlarını incelemiştir.
+    \item \textbf{Tan ve Edwards (2002) \cite{tan2002}:} Çıkışın alçak geçiren bir ön filtreden geçirilerek sensör arızasının artırılmış sistemde giriş arızasına dönüştürüldüğü ve kayan kipli gözleyici (SMO) ile yeniden oluşturulduğu temel kuramı sunmuştur.
+    \item \textbf{Bresciani (2008) \cite{bresciani2008} ve Jiang \& Yu (2012) \cite{jiang2012}:} Quadcopter dinamik modellemesi ve aktif/pasif FTC kavramlarının temel dayanağını oluşturmuştur.
+\end{itemize}
+
+% ==================================================================== BOLUM 2
+\section{Quadcopter Dinamik Modeli, Sensörler ve Simulink Mimarisi}
+
+\subsection{6 Serbestlik Dereceli Doğrusal Olmayan Dinamik}
+Durum vektörü $\mathbf{X} = [x, y, z, v_x, v_y, v_z, \phi, \theta, \psi, p, q, r]^T \in \mathbb{R}^{12}$ ve giriş vektörü $\mathbf{U} = [U_1, U_2, U_3, U_4]^T \in \mathbb{R}^4$ olarak tanımlanmıştır. Kodda uygulanan (\texttt{sim/blocks/plant\_dynamics.m}) öteleme ve dönme hareket denklemleri şöyledir:
+\begin{align}
+    \dot{x} &= v_x, \qquad \dot{y} = v_y, \qquad \dot{z} = v_z, \\
+    \dot{v}_x &= \bigl(\cos\phi\sin\theta\cos\psi + \sin\phi\sin\psi\bigr)\frac{U_1}{m}, \\
+    \dot{v}_y &= \bigl(\cos\phi\sin\theta\sin\psi - \sin\phi\cos\psi\bigr)\frac{U_1}{m}, \\
+    \dot{v}_z &= -g + \cos\phi\cos\theta\,\frac{U_1}{m}, \\
+    \dot{\phi} &= p, \qquad \dot{\theta} = q, \qquad \dot{\psi} = r, \\
+    \dot{p} &= \frac{I_{yy}-I_{zz}}{I_{xx}}qr + \frac{l}{I_{xx}}U_2, \qquad
+    \dot{q} = \frac{I_{zz}-I_{xx}}{I_{yy}}pr + \frac{l}{I_{yy}}U_3, \qquad
+    \dot{r} = \frac{I_{xx}-I_{yy}}{I_{zz}}pq + \frac{1}{I_{zz}}U_4.
+\end{align}
+
+\textbf{Önemli model hizalama notları:} İlerleme sunumundaki genel formülasyondan farklı olarak, gerçek kodda (1) asılı uçuş civarı küçük açı yaklaşımıyla $\dot{\boldsymbol{\eta}} = \boldsymbol{\omega}$ sadeleştirmesi kullanılmış ve (2) $U_2, U_3$ girişleri doğrudan moment $[\mathrm{N\cdot m}]$ yerine \emph{kuvvet farkı} $[\mathrm{N}]$ olarak tanımlanıp dinamikte ve $B$ matrisinde kol uzunluğu $l = 0.17\,$m ile çarpılmıştır.
+
+\subsection{Aktuatör Mikseri ve Doyum}
+Artı ($+$) rotor dizilimi için kontrol dağıtım matrisi ve motor kuvvet sınırları ($0 \le F_i \le F_{\max}$) şöyledir:
+\begin{equation}
+    \mathbf{U} = \underbrace{\begin{bmatrix}
+        1 & 1 & 1 & 1 \\
+        0 & 1 & 0 & -1 \\
+        -1 & 0 & 1 & 0 \\
+        c_{\mathrm{yaw}} & -c_{\mathrm{yaw}} & c_{\mathrm{yaw}} & -c_{\mathrm{yaw}}
+    \end{bmatrix}}_{M_{\mathrm{mix}}}
+    \begin{bmatrix} F_1 \\ F_2 \\ F_3 \\ F_4 \end{bmatrix}, \qquad
+    \mathbf{F} = \mathrm{sat}_{[0, F_{\max}]}\!\bigl(M_{\mathrm{mix}}^{-1}\mathbf{U}_{\mathrm{cmd}}\bigr), \qquad
+    \mathbf{U}_{\mathrm{app}} = M_{\mathrm{mix}}\mathbf{F}.
+\end{equation}
+Bu mikser ve $F_i \in [0, F_{\max}]$ kısıtı altında ulaşılabilir gerçek fiziksel maksimumlar:
+\begin{equation}
+    U_{1,\max} = 4F_{\max}, \quad U_{2,\max} = F_{\max}, \quad U_{3,\max} = F_{\max}, \quad U_{4,\max} = 2c_{\mathrm{yaw}}F_{\max}.
+\end{equation}
+Tablo~\ref{tab:params} AscTec Hummingbird parametrelerini ve gürültü standart sapmalarını özetler.
+
+\begin{table}[H]
+\centering
+\caption{Quadcopter fiziksel, simülasyon ve nominal sensör parametreleri (\texttt{params\_ftc.m}).}
+\label{tab:params}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcl}
+\toprule
+\textbf{Parametre} & \textbf{Açıklama} & \textbf{Değer} & \textbf{Birim} \\
+\midrule
+$m_{\mathrm{nom}}$ & Nominal kütle & $0.480$ & kg \\
+$l$ & Rotor kol uzunluğu & $0.17$ & m \\
+$I_{xx}, I_{yy}, I_{zz}$ & Atalet momentleri & $5.6\!\times\!10^{-3},\;5.6\!\times\!10^{-3},\;8.1\!\times\!10^{-3}$ & $\mathrm{kg\,m^2}$ \\
+$g$ & Yerçekimi ivmesi & $9.81$ & $\mathrm{m/s^2}$ \\
+$T_s,\;T_{\mathrm{end}}$ & Örnekleme adımı / süre & $0.01\;(100\,\mathrm{Hz}),\;30$ & s \\
+$c_{\mathrm{yaw}} = k_m/k_f$ & Sapma moment katsayısı & $0.016$ & m \\
+$F_{\max}$ & Motor başına maks. itki (T/W = 2.5) & $2.943$ & N \\
+$\sigma_x, \sigma_y, \sigma_{v_x}, \sigma_{v_y}, \sigma_{v_z}$ & Konum ve hız gürültüsü & $0.01$ & m, m/s \\
+$\sigma_{\phi,\theta,\psi,p,q,r}$ & Tutum ve açısal hız gürültüsü & $10^{-3}$ & rad, rad/s \\
+$\sigma_b,\;\sigma_r,\;\sigma_g$ & Barometre, radar ve GPS gürültüsü & $0.03,\;0.02,\;0.10$ & m \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Gözlenebilirlik Analizi ve Ölçüm Modeli}
+Hover civarında doğrusallaştırılmış düşey alt sistem $x_{\mathrm{alt}} = [z,\;\dot{z}]^T$, $\dot{x}_{\mathrm{alt}} = Ax_{\mathrm{alt}} + Ba$, $a = U_1\cos\phi\cos\theta/m - g$ şeklindedir. Sabit bias ($b$, $\dot{b}=0$) durum vektörüne eklendiğinde tek barometre ölçümüyle ($C_a = [1\;0\;1]$):
+\begin{equation}
+    \mathrm{rank}\begin{bmatrix} C_a \\ C_a A_a \\ C_a A_a^2 \end{bmatrix}
+    = \mathrm{rank}\begin{bmatrix} 1 & 0 & 1 \\ 0 & 1 & 0 \\ 0 & 0 & 0 \end{bmatrix} = 2 < 3.
+\end{equation}
+Bu nedenle tek barometreyle sabit bias, gerçek irtifa kaymasından ayırt edilemez. Bağımsız radar altimetre ($z_r = z + n_r$) ve GPS ($z_g = z + n_g$) ölçümleri eklendiğinde artırılmış gözlenebilirlik matrisinin rankı 3'e çıkar ve barometre arızası $f$ ($z_b = z + f + n_b$) kalıcı olarak gözlenebilir hâle gelir. Tüm FTC modülleri için ortak işaret kuralı $z_{\mathrm{corr}} = z_b - \hat{f}$ şeklindedir. Mevcut simülasyonda barometre, radar ve GPS'in tamamı tek örnekleme hızında ($100\,$Hz) çalışmaktadır.
+
+\subsection{Simulink Model Mimarisi (\texttt{quad\_ftc.slx})}
+Model, \texttt{sim/build\_model.m} betiğiyle tamamen koddan üretilir ve her MATLAB Function bloğu doğrudan \texttt{sim/blocks/*.m} dosyalarını gömer. Kritik tasarım iyileştirmeleri şunlardır:
+\begin{itemize}
+    \item \textbf{Yalıtılmış dal yürütme:} Hem \texttt{FTC} hem de \texttt{Controller} alt sistemlerinde \texttt{Switch Case + Action Subsystem + Merge} yapısı kullanılır; seçilmeyen dallar çalıştırılmaz.
+    \item \textbf{Uygulanan itki geri beslemesi:} \texttt{FTC}, doyum öncesi komutu değil \texttt{Quadrotor} bloğundan gelen gerçek uygulanan $\mathbf{U}_{\mathrm{app}} - \mathbf{U}_{\mathrm{trim}}$ sapmasını (\texttt{Unit Delay} ile) alır ve bir önceki adım açı faktörü $c_{\mathrm{prev}} = \cos\phi_{k-1}\cos\theta_{k-1}$ ile kullanır.
+    \item \textbf{Sıfırlama ve çapraz doğrulama:} \texttt{Case\_PID} için $t=0$ sıfırlama portu mevcuttur. Gürültüsüz ($\text{noise\_scale}=0$) 8 konfigürasyonun tamamında \texttt{sim\_simulink} ve \texttt{sim\_loop} çıktıları $\max|\Delta X| = \max|\Delta \hat{f}| = \max|\Delta \mathrm{alarm}| = \max|\Delta U_{\mathrm{app}}| = 0.00\times 10^{0}$ ile birebir örtüşmüştür.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{top.png}
+    \caption{\texttt{quad\_ftc.slx} üst seviye blok diyagramı.}
+    \label{fig:slx_top}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.56\textwidth}
+        \includegraphics[width=\textwidth]{FTC.png}
+        \caption{\texttt{FTC} alt sistemi (\texttt{Switch Case + Merge}, $\mathbf{U}_{\mathrm{app}} - \mathbf{U}_{\mathrm{trim}}$)}
+    \end{subfigure}\hfill
+    \begin{subfigure}[b]{0.42\textwidth}
+        \includegraphics[width=\textwidth]{Controller.png}
+        \caption{\texttt{Controller} alt sistemi (LQR / PID, \texttt{reset} portu)}
+    \end{subfigure}
+    \vspace{0.25cm}
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{Quadrotor.png}
+        \caption{\texttt{Quadrotor} (mikser doyumu + 6 SD dinamik)}
+    \end{subfigure}\hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{Sensors.png}
+        \caption{\texttt{Sensors} (gürültü + basamak/rampa arıza enjeksiyonu)}
+    \end{subfigure}
+    \caption{Simulink alt sistem mimarisi ve yalıtılmış dallanma yapısı.}
+    \label{fig:slx_subs}
+\end{figure}
+
+% ==================================================================== BOLUM 3
+\section{Temel Uçuş Kontrolcüleri: Kaskat LQR ve Kaskat PID}
+
+Her iki kontrolcü de aynı kaskat mimariyi ve aynı yatay-ivme $\to$ açı eşlemesini kullanır:
+\begin{equation}
+    \Delta U_1 = m_{\mathrm{nom}} a_z, \qquad
+    \begin{bmatrix} a_x^b \\ a_y^b \end{bmatrix} =
+    \begin{bmatrix} \cos\psi & \sin\psi \\ -\sin\psi & \cos\psi \end{bmatrix}
+    \begin{bmatrix} a_x \\ a_y \end{bmatrix}, \qquad
+    \theta_d = \mathrm{sat}_{\pm 0.26}(a_x^b/g), \quad
+    \phi_d = \mathrm{sat}_{\pm 0.26}(-a_y^b/g).
+\end{equation}
+
+\subsection{Kaskat Ayrık Zamanlı LQR (DLQR)}
+Dış döngü çift integratör konum modeli için $Q_{\mathrm{pos}} = \mathrm{diag}(10,10,10,15,15,2)$, $R_{\mathrm{pos}} = 0.1\,I_3$; iç döngü ZOH ayrıklaştırılmış tutum modeli için $Q_{\mathrm{att}} = \mathrm{diag}(50,50,50,1,1,1)$, $R_{\mathrm{att}} = I_3$ ağırlıklarıyla Riccati denklemi çözülmüştür.
+
+\subsection{Kaskat PID ve Bant Genişliği Eşleştirmesi}
+Dış döngü ($x,y,z$) ve iç döngü ($\phi,\theta,\psi$) ayrı hız/açısal hız ölçümlerinden filtrelenmiş türev ($\omega_{f,\mathrm{pos}} = 30\,$rad/s, $\omega_{f,\mathrm{att}} = 50\,$rad/s) ve geri-hesaplamalı (back-calculation) anti-windup kullanır:
+\begin{align}
+    d_{k+1} &= d_k + T_s \omega_f (e_{v,k} - d_k), \\
+    a_{\mathrm{cmd},k} &= K_P e_{p,k} + I_k + K_D d_{k+1}, \qquad a_k = \mathrm{sat}_{[-a_{\lim}, a_{\lim}]}(a_{\mathrm{cmd},k}), \\
+    I_{k+1} &= I_k + T_s\bigl(K_I e_{p,k} + K_{aw}(a_k - a_{\mathrm{cmd},k})\bigr).
+\end{align}
+Seçilen PID kazançları ve Tablo~\ref{tab:poles}'deki kapalı çevrim kutupları, LQR ile yakın bant genişliğinde tasarlanmıştır.
+
+\begin{table}[H]
+\centering
+\caption{LQR ve PID tasarım parametreleri ve sürekli zaman kapalı çevrim kutupları.}
+\label{tab:poles}
+\begin{tabular}{lll}
+\toprule
+\textbf{Eksen / Döngü} & \textbf{LQR Kutupları} & \textbf{PID Kutupları ($K_P, K_I, K_D, K_{aw}$)} \\
+\midrule
+$x,\;y$ (dış) & $-11.45,\;-0.82$ & $-3.01,\;-0.98,\;-0.017$ \quad ($3.0,\;0.05,\;4.0,\;0.1$) \\
+$z$ (dış) & $-3.09 \pm 0.39j$ & $-4.34,\;-2.47,\;-0.186$ \quad ($12.0,\;2.0,\;7.0,\;0.7$) \\
+$\phi,\;\theta$ (iç) & $-24.17,\;-7.40$ & $-24.45,\;-7.34,\;-0.085$ \quad ($6.0,\;0.5,\;1.05,\;0.2$) \\
+$\psi$ (iç) & $-66.18,\;-7.11$ & $-67.09,\;-6.90,\;-0.080$ \quad ($3.8,\;0.3,\;0.6,\;0.2$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Karşılaştırma adaleti notu:} PID'de $a_{\lim,z} = 6.0\,\mathrm{m/s^2}$ düşey ivme sınırı ($U_1 \le 7.59\,$N) uygulanırken LQR'de düşey ivme sınırı yoktur ($9.2$--$11.8\,$N). Ayrıca PID integral etkisi sayesinde kütle uyuşmazlığını sıfırlarken LQR saf durum geri beslemesi olduğu için kalıcı irtifa sapması gösterir; türev terimi ise ayrı $\dot{z}$ ölçümünden alındığından barometre basamak arızasında PID'de türev darbesi oluşmaz.
+
+% ==================================================================== BOLUM 4
+\section{Aktif Arıza Toleranslı Kontrol (FTC) Yöntemleri}
+
+\subsection{Yöntem 1: Parite Uzayı + RLS (\texttt{ftc\_parity.m})}
+$s = 15$ ($L = 16$ örnek) kayan penceresinde $[z_b, z_r, z_g, \dot{z}]^T$ ölçümleri için genelleştirilmiş Rayleigh oranı ile üç yapılandırılmış artık üretilir: $r_{br}$ (GPS ve $\dot{z}$'den bağımsız), $r_{bg}$ (radar ve $\dot{z}$'den bağımsız), $r_{rg}$ (barometre ve $\dot{z}$'den bağımsız). $\dot{z}$ kanalı ayrıştırıldığı için (\texttt{decouple\_zdot=1}) sayısal olarak $\max|WH_u| = 1.16\times 10^{-18}$ elde edilir; yani artıklar aslında $16$ örnekli pencere ortalamalı ikili sensör farklarıdır ve model/kütle hatasından tamamen bağımsızdır.
+
+\begin{table}[H]
+\centering
+\caption{Parite uzayı yapılandırılmış artıklar ve arıza yalıtım doğruluk tablosu.}
+\label{tab:iso}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Arızalı Sensör} & $F_{br}$ ($z_b-z_r$) & $F_{bg}$ ($z_b-z_g$) & $F_{rg}$ ($z_r-z_g$) & \textbf{Baro Alarmı} \\
+\midrule
+Yok & 0 & 0 & 0 & 0 \\
+\textbf{Barometre} & \textbf{1} & \textbf{1} & \textbf{0} & \textbf{1} \\
+Radar altimetre & 1 & 0 & 1 & 0 \\
+GPS & 0 & 1 & 1 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Eşik değeri kâhin gürültü bilgisi olmadan nominal $P_{\mathrm{alt}}.R$'den $k_\sigma = 7.0$ ($\gamma = [0.0631,\;0.1827,\;0.1785]\,$m, ardışık $n_{\mathrm{on}} = 3$, bırakma $n_{\mathrm{off}} = 20$, histerezis $0.6\gamma$) olarak seçilmiştir; bu ayar $2\times$ gürültüde dahi $3.5\sigma_{\mathrm{true}}$ etkin eşik sağlayarak yanlış alarmı sıfırlar. Analitik en küçük tespit edilebilir arıza (MDF) $\%50$ için $0.183\,$m, $\%99$ için $0.243\,$m'dir. Bias büyüklüğü $\lambda = 0.90$ unutma faktörlü vektör-artık RLS ile $[r_{br}; r_{bg}] = \phi f + e$ modelinden kestirilir; alarm yükselen kenarında $P_{\mathrm{rls}}$ sıfırlanır.
+
+\subsection{Yöntem 2: Çoklu EKF Bankası (\texttt{ftc\_ekf.m})}
+Kütle uyuşmazlığını yakalamak amacıyla 3 durumlu doğrusal olmayan model $x = [z,\;\dot{z},\;\vartheta]^T$ ($\vartheta = 1/m$, rastgele yürüyüş) kullanılır:
+\begin{equation}
+    a = U_{1,\mathrm{app}}\cos\phi_{k-1}\cos\theta_{k-1}\,\vartheta - g, \qquad
+    x_{k+1} = \begin{bmatrix} z_k + T_s\dot{z}_k + \tfrac{1}{2}T_s^2 a \\ \dot{z}_k + T_s a \\ \vartheta_k \end{bmatrix}.
+\end{equation}
+Üç paralel filtre her biri bir irtifa sensörünü dışlayacak biçimde çalışır: EKF1 (radar+GPS+$\dot{z}$), EKF2 (baro+GPS+$\dot{z}$), EKF3 (baro+radar+$\dot{z}$, varsayılan). Her filtre \emph{yalnızca kendi sensörleriyle} başlatılır ve kovaryans güncellemesi Joseph formuyla yapılır. $W = 25$ örnekli normalize yenilik ölçütü
+\begin{equation}
+    J_j(k) = \frac{1}{m_j W}\sum_{i=k-W+1}^{k} r_{j,i}^T S_{j,i}^{-1} r_{j,i}
+\end{equation}
+$J_{\mathrm{cur}} > 2.5$ ve $J_{\mathrm{cand}} < 0.5 J_{\mathrm{cur}}$ ($N_{\mathrm{dwell}}=3$, $N_{\min}=50$) koşuluyla aktif filtre $j^*$ seçilir. Öneri sunumuna tam uyumlu olarak her durumda $z_{\mathrm{corr}} = \hat{z}_{j^*}$ sanal sensör çıkışı kontrolcüye gönderilir; $j^*=1$ olduğunda alarm yükseltilir ve $\hat{f} = \mathrm{LPF}_{\tau=0.2}(z_b - \hat{z}_1)$ hesaplanır.
+
+\subsection{Yöntem 3: Kayan Kipli Gözleyici -- SMO (\texttt{ftc\_smo.m})}
+Tan ve Edwards (2002) \cite{tan2002} yaklaşımıyla barometre $z_f' = -\lambda_f z_f + \lambda_f z_b$ ($\lambda_f = 10\,$rad/s) filtresinden geçirilerek artırılmış durum $x_a = [z,\;\dot{z},\;z_f]^T$ oluşturulur ve sensör arızası giriş arızası $E_s = [0,\;0,\;\lambda_f]^T$ olarak modellenir:
+\begin{equation}
+    \dot{\hat{x}}_a = A_s\hat{x}_a + B_s a + L(y - \hat{x}_a) + E_s\nu, \qquad
+    \nu = \rho\,\mathrm{sat}\!\left(\frac{z_f - \hat{z}_f}{\varepsilon}\right), \qquad
+    \tau_f \dot{\hat{f}}_{\mathrm{raw}} + \hat{f}_{\mathrm{raw}} = \nu.
+\end{equation}
+Burada $L = \begin{bmatrix} l_1 & 1 & 0 \\ 0 & l_2 & 0 \\ 0 & 0 & l_f - \lambda_f \end{bmatrix}$ ($l_1=2,\;l_2=5,\;l_f=1$) tamamlayıcı filtre yapısı nedeniyle $\hat{x}_a(2)$ ve $B_s a$ terimi arıza yeniden oluşturma yolundan tamamen ayrışıktır; bu sayede kütle uyuşmazlığı $\hat{f}$ kestirimine sızmaz. Lyapunov matrisi $P_l = \mathrm{diag}(\lambda_f^2/(2l_1 l_f),\,1,\,1)$ ile $A_e^T P_l + P_l A_e \prec 0$ ve $E_s^T P_l = FC$ koşulları sağlanır.
+
+Sınır tabakası $\varepsilon = 0.05\,$m, $\rho = 3.0$ ve $n_{\mathrm{sub}} = 30$ alt adım ($k_{\mathrm{sl}}h = 0.200 \ll 2$) olarak daraltıldığında bağıl kalıcı durum hatası $\%1.0$'dan $\%0.17$'ye indirilmiştir. Alarm $|\hat{f}_{\mathrm{raw}}| > 0.10\,$m ($N = 10$ ardışık örnek) ve bırakma histerezisi $0.05\,$m ($N_{\mathrm{off}} = 50$) ile üretilir.
+
+% ==================================================================== BOLUM 5
+\section{Deney Düzeneği, Senaryolar ve Değerlendirme Ölçütleri}
+
+Toplam 102 Simulink koşusu (ve çapraz doğrulama için 102 saf MATLAB döngü + 102 Python koşusu) Tablo~\ref{tab:scen}'deki senaryoları kapsar.
+
+\begin{table}[H]
+\centering
+\caption{Ortak test senaryoları (toplam 102 koşu, $T_{\mathrm{end}} = 30\,$s, $t_f = 15\,$s).}
+\label{tab:scen}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lllc}
+\toprule
+\textbf{Kod} & \textbf{Durum} & \textbf{Kapsam} & \textbf{Koşu} \\
+\midrule
+S0 & Arızasız hover ($5\,$m) & 2 kontrolcü $\times$ 4 (FTC yok + 3 FTC) & 8 \\
+S0\_man & Arızasız manevra ($t=22\,$s: $5\!\to\!6\,$m) & 2 kontrolcü $\times$ 4 (S4 baz çizgisi) & 8 \\
+S1 / S1\_ramp & Basamak ($-1\,$m) / Rampa ($-0.1\,$m/s), FTC kapalı & 2 kontrolcü & 4 \\
+S2 & $-1\,$m basamak bias, FTC açık & 6 konfigürasyon & 6 \\
+S3a\_mag & Bias genliği $-0.3,\;-0.5,\;-2.0\,$m & 6 konfigürasyon $\times$ 3 & 18 \\
+S3b\_ramp & Rampa (drift) $-0.1\,$m/s & 6 konfigürasyon & 6 \\
+S3c\_noise2 & Gürültü $\times 2$ (FTC nominal $P_{\mathrm{alt}}.R$ kullanır) & 6 konfigürasyon & 6 \\
+S3d\_mass / mass0 & Kütle $+\%10$ (arızalı / arızasız) & 2 kontrolcü $\times$ 4 $\times$ 2 & 16 \\
+S4\_man & $-1\,$m bias + $t=22\,$s manevra ($5\!\to\!6\,$m) & 6 konfigürasyon & 6 \\
+S3e\_seed & S2 için ek 4 gürültü tohumu (seed 2--5) & 6 konfigürasyon $\times$ 4 & 24 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Performans ölçütleri gerçek irtifa üzerinden hesaplanır:
+\begin{align}
+    \mathrm{RMSE}_z &= \sqrt{\frac{1}{N}\sum_k e_z(k)^2}, \qquad e_{\max} = \max_k |e_z(k)|, \qquad t_d = t_{\mathrm{alarm}} - t_f, \\
+    J_u &= T_s \sum_k \sum_{j=1}^4 \left(\frac{U_{\mathrm{app},j}(k) - U_{0,j}}{U_{j,\max}}\right)^2, \qquad
+    \overline{|f - \hat{f}|} = \frac{1}{|K_{\mathrm{son5s}}|}\sum_{k \in K_{\mathrm{son5s}}} |f(k) - \hat{f}(k)|.
+\end{align}
+\begin{itemize}
+    \item \textbf{S4\_man referansı:} Manevra sırasındaki $+1\,$m basamak komutunun $e_{\max}$ ve $t_{\mathrm{rec}}$ değerlerini bozmaması için S4\_man'da hata, aynı kontrolcü ve FTC'nin arızasız S0\_man yörüngesine göre $e_z = z_{\mathrm{S0,man}} - z_{\mathrm{S4}}$ olarak hesaplanır.
+    \item \textbf{Yanlış alarm:} $t < t_f$ aralığında alarm yükselen kenar sayısı ve toplam süresi (\texttt{false\_alarm\_dur}) ölçülür.
+    \item \textbf{Dengeli genel sıralama:} 8 farklı arıza senaryosu ($-0.3$, $-0.5$, $-1$ [5 tohum ort.], $-2\,$m, rampa, gürültü$\times 2$, kütle $+\%10$, manevra) eşit ağırlıkla ortalanır; eşit ölçütlerde kesirli ortalama sıra ($1.5,\;3.5,\;5.5$) atanır. Banda dönmeyen $t_{\mathrm{rec}}$ değerlerine $15\,$s ceza uygulanır.
+\end{itemize}
+
+% ==================================================================== BOLUM 6
+\section{Simülasyon Sonuçları ve Karşılaştırmalı Değerlendirme}
+
+\subsection{Arızasız Performans ve Yanlış Alarm (S0)}
+Tablo~\ref{tab:S0}, tüm arızasız senaryolarda (hover, manevra ve $+\%10$ kütle) hiçbir FTC yönteminin yanlış alarm üretmediğini gösterir ($\mathrm{FA}=0$, süre $=0\,$s). Çoklu EKF, sanal sensör olarak Kalman filtreli kestirimi sürekli kullandığı için nominal S0 $\mathrm{RMSE}_z$'sini yarıdan fazla düşürür ($0.0032 \to 0.0015\,$m LQR; $0.0036 \to 0.0016\,$m PID).
+
+\begin{table}[H]
+\centering
+\caption{Arızasız senaryolarda yanlış alarm sayıları ve nominal irtifa $\mathrm{RMSE}_z$.}
+\label{tab:S0}
+\input{tab/tab_S0.tex}
+\end{table}
+
+\subsection{Temel Basamak Bias Senaryosu (S1 vs. S2)}
+Tablo~\ref{tab:S2} ve Şekil~\ref{fig:cmp_z_bars}, $t=15\,$s'de $-1\,$m barometre bias'ı uygulandığında FTC'siz durumda gerçek irtifanın $\sim 1\,$m saptığını, altı FTC konfigürasyonunun tamamının ise bu hatayı santimetre/milimetre düzeyine indirdiğini ortaya koyar.
+
+\begin{table}[H]
+\centering
+\caption{S1 (FTC yok) ve S2 ($-1\,$m basamak bias, FTC açık) performans ölçütleri (Simulink).}
+\label{tab:S2}
+\input{tab/tab_S2.tex}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{compare_z_step.png}
+    \caption{S1 (FTC yok) ve S2 (6 FTC konfigürasyonu) gerçek irtifa yanıtları ve $t \in [14.5, 19]\,$s yakınlaştırması.}
+    \label{fig:cmp_z_bars}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{compare_bars_S2.png}
+    \caption{S2 ($-1\,$m basamak bias) için 6 performans ölçütünün konfigürasyon bazında karşılaştırması.}
+    \label{fig:bars_s2}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\textwidth]{diagnostics_LQR.png}
+    \caption{LQR, S2 altında yöntem tanı sinyalleri: Parite+RLS artıkları ve RLS kestirimi (üst), Çoklu EKF normalize yenilikleri $J_j$ ve seçilen filtre $j^*$ (orta), SMO anahtarlama sinyali $\nu$, hata $e_f$ ve ham kestirim $\hat{f}_{\mathrm{raw}}$ (alt).}
+    \label{fig:diag}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{thrust_alarm_LQR.png}
+        \caption{LQR: uygulanan itki $U_1$ ve alarm}
+    \end{subfigure}\hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{thrust_alarm_PID.png}
+        \caption{PID: uygulanan itki $U_1$ ve alarm}
+    \end{subfigure}
+    \caption{S2 arıza anında uygulanan toplam itki $U_1$ ve alarm sinyalleri (PID'deki $U_1 \le 7.59\,$N sınırı açıkça görülmektedir).}
+    \label{fig:thrust_alarm}
+\end{figure}
+
+\subsection{Basamak ve Rampa (Drift) Arıza Kestirimi}
+Şekil~\ref{fig:fhat_ramp}, hem basamak hem de $-0.1\,$m/s rampa arızasında üç yöntemin arıza kestirim hızını ve izleme doğruluğunu göstermektedir. Çoklu EKF en hızlı tespiti ($0.02\,$s basamak, $0.94\,$s rampa) sağlar; SMO ise daraltılmış sınır tabakasıyla rampa kestiriminde en düşük son 5 s ortalama hataya ($1.0\,$cm) ulaşır.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{compare_fhat_ramp.png}
+    \caption{Altı konfigürasyonda basamak bias kestirimi (üst), rampa kestirimi (orta) ve rampa altında gerçek irtifa (alt).}
+    \label{fig:fhat_ramp}
+\end{figure}
+
+\subsection{Konfigürasyon Bazlı Ayrıntılı Profiller (6 Konfigürasyon)}
+Aşağıdaki şekillerde her bir $(kontrolcü,\;FTC)$ birleşimi için basamak ve rampa yanıtları, ham/düzeltilmiş ölçümler, alarm bölgeleri ve uygulanan itki birlikte sunulmuştur.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{LQR_EKF.png}
+        \caption{LQR + Çoklu EKF}
+    \end{subfigure}\hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{PID_EKF.png}
+        \caption{PID + Çoklu EKF}
+    \end{subfigure}
+    \vspace{0.2cm}
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{LQR_Parity.png}
+        \caption{LQR + Parite+RLS}
+    \end{subfigure}\hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{PID_Parity.png}
+        \caption{PID + Parite+RLS}
+    \end{subfigure}
+    \vspace{0.2cm}
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{LQR_SMO.png}
+        \caption{LQR + SMO}
+    \end{subfigure}\hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{PID_SMO.png}
+        \caption{PID + SMO}
+    \end{subfigure}
+    \caption{Altı FTC konfigürasyonunun basamak (sol sütun) ve rampa (sağ sütun) yanıt profilleri.}
+    \label{fig:all_configs}
+\end{figure}
+
+\subsection{Duyarlılık ve Dayanıklılık Analizi (S3 ve S4)}
+Tablo~\ref{tab:s3_rmse}, \ref{tab:s3_td} ve \ref{tab:s3_fhat} ile Şekil~\ref{fig:rob_bar}--\ref{fig:rob_time}, genlik değişimi, rampa, nominal $R$ altında $2\times$ gürültü, $+\%10$ kütle uyuşmazlığı ve manevra senaryolarını özetler.
+
+\begin{table}[H]
+\centering
+\caption{Duyarlılık analizi: arıza sonrası $\mathrm{RMSE}_z$ [m] (S4\_man, S0\_man baz çizgisine göredir).}
+\label{tab:s3_rmse}
+\resizebox{\textwidth}{!}{\input{tab/tab_S3_rmse.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Duyarlılık analizi: tespit süresi $t_d$ [s].}
+\label{tab:s3_td}
+\resizebox{\textwidth}{!}{\input{tab/tab_S3_td.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Duyarlılık analizi: son 5 s ortalama kestirim hatası $|f - \hat{f}|$ [cm].}
+\label{tab:s3_fhat}
+\resizebox{\textwidth}{!}{\input{tab/tab_S3_fhat.tex}}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{compare_robustness.png}
+    \caption{8 arıza senaryosunda arıza sonrası $\mathrm{RMSE}_z$, tespit süresi $t_d$ ve kestirim hatası $|f-\hat{f}|$.}
+    \label{fig:rob_bar}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{compare_robustness_time.png}
+    \caption{Kritik dayanıklılık zaman serileri: kütle $+\%10$ (üst), kâhin bilgisiz $2\times$ gürültü (orta) ve manevra + arıza (alt).}
+    \label{fig:rob_time}
+\end{figure}
+
+\subsection{Gürültü Tohumu Tekrarı (5 Tohum)}
+Beş bağımsız gürültü tohumunda (seed 1--5) elde edilen ortalama $\pm$ standart sapma değerleri (Tablo~\ref{tab:seeds} ve Şekil~\ref{fig:seeds}), sonuçların tek bir rastgele gerçekleşmeye bağlı olmadığını ve istatistiksel olarak kararlı olduğunu doğrular.
+
+\begin{table}[H]
+\centering
+\caption{S2 ($-1\,$m basamak bias) için 5 gürültü tohumunda ortalama $\pm$ std.}
+\label{tab:seeds}
+\input{tab/tab_seeds.tex}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{compare_seeds.png}
+    \caption{S2 senaryosunda 5 gürültü tohumu üzerinde ortalama $\pm$ standart sapma dağılımları.}
+    \label{fig:seeds}
+\end{figure}
+
+\subsection{Hesaplama Yükü ve Doğruluk--Efor--Maliyet Dengesi}
+Simulink'in her \texttt{sim()} çağrısına eklediği yaklaşık $0.35\,$s sabit başlatma/kapatma yükü nedeniyle algoritmik karmaşıklık karşılaştırması için saf MATLAB döngüsü (\texttt{metrics\_loop.csv}) süreleri de Tablo~\ref{tab:cost}'te birlikte sunulmuştur.
+
+\begin{table}[H]
+\centering
+\caption{Hesaplama yükü: Simulink (\texttt{Switch Case} yalıtımlı) ve saf MATLAB döngüsü (LQR, 30 s = 3001 adım).}
+\label{tab:cost}
+\input{tab/tab_cost.tex}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{compare_cost_tradeoff.png}
+    \caption{Saf MATLAB yürütme süreleri (sol) ve 8 senaryo ortalamasında doğruluk--efor--maliyet ödünleşimi (sağ).}
+    \label{fig:cost}
+\end{figure}
+
+\subsection{Genel Sıralama (8 Arıza Senaryosu)}
+\begin{table}[H]
+\centering
+\caption{8 farklı arıza senaryosunda eşit ağırlıklı ortalama ölçütler ve kesirli sıra (parantez içi).}
+\label{tab:rank}
+\resizebox{\textwidth}{!}{\input{tab/tab_rank.tex}}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.80\textwidth]{compare_ranking.png}
+    \caption{Altı konfigürasyonun genel sıralaması (1 = en iyi ortalama sıra).}
+    \label{fig:ranking}
+\end{figure}
+
+% ==================================================================== BOLUM 7
+\section{Mühendislik Tartışması, Kısıtlar ve Sonuç}
+
+\begin{enumerate}
+    \item \textbf{Çoklu EKF (1. ve 2. sıra):} \textbf{PID + Çoklu EKF} ($1.17$ ortalama sıra), 6 ölçütün tamamında (eşitlikler dâhil) birinci olmuştur. Bunun üç temel nedeni vardır: (a) ham barometre yerine Kalman filtreli sanal sensör çıkışı vermesi, (b) $20\,$ms tespit hızı, (c) PID'in integral etkisiyle $+\%10$ kütle uyuşmazlığını sıfırlaması ve $a_{\lim,z}=6\,\mathrm{m/s^2}$ sınırıyla tepe itkiyi/kontrol eforunu düşürmesi. Ancak hesaplama yükü Parite+RLS'nin yaklaşık $1.9\times$, FTC'siz döngünün $3.98\times$'i kadardır.
+    \item \textbf{SMO (3. ve 6. sıra):} $\varepsilon = 0.05\,$m ve $n_{\mathrm{sub}} = 30$ iyileştirmesiyle kestirim doğruluğu rampa senaryosunda en iyi düzeye ($1.0\,$cm) gelmiş, $-2\,$m büyük basamakta $\%0.34$ hata vermiştir. Kütle uyuşmazlığından etkilenmemesi önemli bir avantajdır; ancak $N=10$ ardışık örnek eşiği tespit süresini $0.10\,$s'ye çıkarır ve başlangıç sapmasını biraz artırır.
+    \item \textbf{Parite+RLS (4. ve 5. sıra):} En düşük hesaplama maliyetine ($2.13\times$) ve doğrudan model/kütle hatası bağımsızlığına ($WH_u = 0$) sahiptir. Nominal $P_{\mathrm{alt}}.R$ ve $k_\sigma = 7.0$ ile $2\times$ gürültüde dahi yanlış alarm vermez; ancak yüksek eşik rampa arızasındaki ilk tespit süresini $1.63\,$s'ye uzatır.
+    \item \textbf{Kontrolcü farkı (PID vs. LQR):} Tüm FTC yöntemlerinde PID'in LQR'nin önünde çıkması yalnızca kontrolcü algoritmasına değil, aynı zamanda $+\%10$ kütle senaryosunda integral teriminin bulunmasına, düşey ivme sınırına ($U_1 \le 7.59\,$N) ve hız gürültüsünü süzen türev filtresine bağlıdır. İleriki çalışmalarda integral etkili LQI ile karşılaştırma genişletilmelidir.
+    \item \textbf{Kısıtlar ve gelecek çalışma:} Mevcut simülasyonda (i) tüm sensörler $100\,$Hz tek hızdadır (gerçekte GPS $5$--$10\,$Hz), (ii) radar altimetre düz zemin varsayar, (iii) aynı anda tek barometre arızası test edilmiştir. Çoklu örnekleme hızı, zemin engebesi/rüzgâr bozucusu, eşzamanlı sensör/eyleyici arızası ve gömülü işlemcide (Pixhawk/STM32) gerçek zamanlı doğrulama bir sonraki aşama olarak önerilir.
+\end{enumerate}
+
+\subsection*{Görev Dağılımı}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+\textbf{Ekip Üyesi} & \textbf{Sorumluluk Alanı} \\
+\midrule
+Levent Emre NALİCİ & Sistem modeli, hover doğrusallaştırması, kaskat LQR ve nominal testler \\
+Muhammed Furkan KELEŞ & Kaskat PID, arıza enjeksiyonu, ortak Simulink test altyapısı ve raporlama \\
+Ali Muaz MAZAK & Parite uzayı artık üretimi, yalıtım mantığı ve RLS bias kestirimi \\
+Abdullah Kadir SEVER & Çoklu EKF filtresi bankası, yenilik seçimi ve sanal irtifa sensörü \\
+Beyza ÖZ & Kayan kipli gözleyici (SMO) tasarımı ve performans ölçütlerinin değerlendirilmesi \\
+\bottomrule
+\end{tabularx}
+
+\begin{thebibliography}{9}
+\bibitem{han2018} W. Han, Z. Wang ve Y. Shen, ``Fault estimation for a quadrotor unmanned aerial vehicle by integrating the parity space approach with recursive least squares,'' \textit{Proc. IMechE, Part G: J. Aerospace Engineering}, 232(4), 783--796, 2018.
+\bibitem{patan2022} M. G. Patan ve F. Çalışkan, ``Sensor fault-tolerant control of a quadrotor unmanned aerial vehicle,'' \textit{Proc. IMechE, Part G: J. Aerospace Engineering}, 236(2), 417--433, 2022.
+\bibitem{wang2021} B. Wang, P. Huang ve W. Zhang, ``A Robust Fault-Tolerant Control for Quadrotor Helicopters against Sensor Faults and External Disturbances,'' \textit{Complexity}, 2021, 6672812, 2021.
+\bibitem{nguyen2023} N.-P. Nguyen ve P. Pitakwatchara, ``Attitude Fault-Tolerant Control of Aerial Robots with Sensor Faults and Disturbances,'' \textit{Drones}, 7(3), 156, 2023.
+\bibitem{tan2002} C. P. Tan ve C. Edwards, ``Sliding mode observers for detection and reconstruction of sensor faults,'' \textit{Automatica}, 38(10), 1815--1821, 2002.
+\bibitem{bresciani2008} T. Bresciani, ``Modelling, Identification and Control of a Quadrotor Helicopter,'' Yüksek Lisans Tezi, Lund Üniversitesi, 2008.
+\bibitem{isermann2006} R. Isermann, \textit{Fault-Diagnosis Systems: An Introduction from Fault Detection to Fault Tolerance}, Springer, Berlin, 2006.
+\bibitem{jiang2012} J. Jiang ve X. Yu, ``Fault-tolerant control systems: A comparative study between active and passive approaches,'' \textit{Annual Reviews in Control}, 36(1), 60--72, 2012.
+\end{thebibliography}
+
+\end{document}

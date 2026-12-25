@@ -1,0 +1,576 @@
+\documentclass[10pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[turkish,shorthands=:!]{babel}
+\usepackage[paperwidth=254mm,paperheight=142.875mm,margin=0mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tabularx}
+\usepackage{hyperref}
+
+\definecolor{navy}{RGB}{27,54,93}
+\definecolor{slate}{RGB}{65,90,128}
+\definecolor{softbg}{RGB}{240,244,250}
+\definecolor{alertbg}{RGB}{253,240,235}
+\definecolor{alertfg}{RGB}{175,60,20}
+\definecolor{footbg}{RGB}{20,40,70}
+
+\graphicspath{
+    {../results/figures/}
+    {../results/figures/model/}
+    {../results/figures/compare/}
+    {../results/figures/config/}
+}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\setlength{\topskip}{0pt}
+\renewcommand{\familydefault}{\sfdefault}
+
+% Custom slide macro mimicking Beamer Madrid 16:9 navy theme
+\newcommand{\totalframes}{26}
+\newcounter{slidenum}
+
+\newcommand{\slideheader}[1]{%
+  \noindent\setlength{\fboxsep}{0pt}\colorbox{navy}{%
+    \parbox[c][13mm][c]{\paperwidth}{%
+      \hspace*{9mm}{\Large\bfseries\color{white}#1}%
+    }%
+  }\par
+}
+
+\newcommand{\slidefooter}{%
+  \vfill
+  \noindent\setlength{\fboxsep}{0pt}%
+  \colorbox{footbg}{\parbox[c][7.5mm][c]{0.42\paperwidth}{\hspace*{6mm}\scriptsize\color{white}MKM505E -- Quadcopter FTC (Nihai Sunum)}}%
+  \colorbox{navy}{\parbox[c][7.5mm][c]{0.43\paperwidth}{\centering\scriptsize\color{white}İTÜ -- 24/12/2026}}%
+  \colorbox{footbg}{\parbox[c][7.5mm][c]{0.15\paperwidth}{\raggedleft\scriptsize\color{white}\theslidenum{} / \totalframes\hspace*{6mm}}}%
+}
+
+\newenvironment{slide}[1]{%
+  \newpage
+  \stepcounter{slidenum}%
+  \vbox to \dimexpr\paperheight-4pt\relax\bgroup
+  \slideheader{#1}%
+  \vspace*{3mm}%
+  \noindent\hspace*{8mm}\begin{minipage}[t][109mm][t]{\dimexpr\paperwidth-16mm\relax}%
+}{%
+  \end{minipage}\hspace*{8mm}%
+  \slidefooter
+  \egroup
+}
+
+\newcommand{\sblock}[2]{%
+  \noindent\colorbox{navy}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\strut\small\bfseries\color{white}#1}}\par\nointerlineskip
+  \noindent\colorbox{softbg}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\vspace*{1.5mm}#2\vspace*{1.5mm}}}\par\vspace*{2.5mm}
+}
+
+\newcommand{\ablock}[2]{%
+  \noindent\colorbox{alertfg}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\strut\small\bfseries\color{white}#1}}\par\nointerlineskip
+  \noindent\colorbox{alertbg}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\vspace*{1.5mm}#2\vspace*{1.5mm}}}\par\vspace*{2.5mm}
+}
+
+\newcommand{\twocol}[4]{%
+  \begin{minipage}[t]{#1\linewidth}#3\end{minipage}\hfill
+  \begin{minipage}[t]{#2\linewidth}#4\end{minipage}%
+}
+
+\begin{document}
+
+% ==================================================================== 1: KAPAK
+\stepcounter{slidenum}
+\noindent\vbox to \dimexpr\paperheight-4pt\relax{%
+  \noindent\setlength{\fboxsep}{0pt}\colorbox{navy}{\parbox[c][6mm][c]{\paperwidth}{\strut}}\par
+  \vfill
+  \begin{center}
+    {\Large\bfseries\color{navy} İSTANBUL TEKNİK ÜNİVERSİTESİ}\\[2.5mm]
+    {\normalsize\color{slate} MKM505E -- İleri Mekatronik Kontrol Yöntemleri \quad|\quad Prof. Dr. İlhan KOCAARSLAN}\\[7mm]
+    \colorbox{navy}{\parbox[c][34mm][c]{210mm}{\centering
+      {\huge\bfseries\color{white} Quadcopter için Arıza Toleranslı İrtifa Kontrolü}\\[4mm]
+      {\large\color{softbg} LQR ve PID ile Parite+RLS, Çoklu EKF ve SMO Yöntemlerinin\\Sistematik Karşılaştırması (Nihai Sunum)}
+    }}\\[8mm]
+    {\small\bfseries\color{navy}
+      Levent Emre NALİCİ (518251033) \quad\quad Muhammed Furkan KELEŞ (504251147) \quad\quad Ali Muaz MAZAK (504251154)\\[1.5mm]
+      Abdullah Kadir SEVER (504261133) \quad\quad Beyza ÖZ (504251152)
+    }\\[6mm]
+    {\normalsize\color{slate} 24 Aralık 2026}
+  \end{center}
+  \vfill
+  \noindent\setlength{\fboxsep}{0pt}\colorbox{footbg}{\parbox[c][6mm][c]{\paperwidth}{\raggedleft\scriptsize\color{white}1 / \totalframes\hspace*{6mm}}}%
+}
+
+% ==================================================================== 2
+\begin{slide}{Problem Tanımı, Motivasyon ve Araştırma Sorusu}
+  \twocol{0.47}{0.50}{%
+    \sblock{Temel Problem}{%
+      \small Barometrede oluşan bias veya drift (rampa) arızası kontrolcünün yanlış itki üretmesine neden olur.
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item $z_{\mathrm{ref}} = 5\,$m, $f = -1\,$m $\Rightarrow$ $z_b = 4\,$m
+        \item FTC kapalıyken gerçek irtifa \textbf{6 m}'ye çıkar!
+      \end{itemize}
+    }
+    \sblock{Neden Analitik Artıklık?}{%
+      \small Aynı sensörden üçlü donanım küçük İHA'larda ağırlık, maliyet ve güç yükü getirir. Araçta mevcut \textbf{radar altimetre ve GPS} ile model tabanlı aktif FTC uygulanır.
+    }
+    \sblock{Araştırma Sorusu}{%
+      \small \textbf{2 kontrolcü} (LQR, PID) $\times$ \textbf{3 aktif FTC} (Parite+RLS, Çoklu EKF, SMO) = \textbf{6 konfigürasyondan} hangisi arıza etkisini en iyi azaltır?
+    }
+  }{%
+    \centering
+    \vspace*{2mm}
+    \includegraphics[width=\linewidth,height=98mm,keepaspectratio]{summary_S2.png}\\[2mm]
+    {\scriptsize\color{slate} S2 ($-1\,$m bias): FTC'siz vs. 3 FTC yöntemi özeti}
+  }
+\end{slide}
+
+% ==================================================================== 3
+\begin{slide}{Çalışma Kapsamı ve 102 Koşuluk Test Matrisi}
+  \twocol{0.58}{0.39}{%
+    \sblock{Ortak Test Senaryoları ($T_{\mathrm{end}} = 30\,$s, $t_f = 15\,$s)}{%
+      \footnotesize
+      \begin{tabular}{lllc}
+        \toprule
+        \textbf{Kod} & \textbf{Senaryo} & \textbf{Kapsam} & \textbf{Koşu} \\
+        \midrule
+        S0 / S0\_man & Arızasız hover / manevra & 2$\times$4 & 16 \\
+        S1 / S1\_ramp & Basamak / rampa, FTC yok & 2 ctrl & 4 \\
+        S2 & $-1\,$m bias ($t_f=15\,$s) & 6 konf. & 6 \\
+        S3a\_mag & $-0.3,\;-0.5,\;-2.0\,$m & 6$\times$3 & 18 \\
+        S3b\_ramp & $-0.1\,$m/s rampa (drift) & 6 konf. & 6 \\
+        S3c\_noise2 & $2\times$ gürültü (nominal $R$!) & 6 konf. & 6 \\
+        S3d\_mass(0) & Kütle $+\%10$ (arızalı/yok) & 2$\times$4$\times$2 & 16 \\
+        S4\_man & Bias + $5\!\to\!6\,$m manevra & 6 konf. & 6 \\
+        S3e\_seed & S2 için seed 2--5 & 6$\times$4 & 24 \\
+        \midrule
+        \multicolumn{3}{r}{\textbf{Toplam (Simulink = saf MATLAB = Python)}} & \textbf{102} \\
+        \bottomrule
+      \end{tabular}
+    }
+  }{%
+    \sblock{Yapılan Kritik Doğrulamalar}{%
+      \small
+      \begin{itemize}\setlength{\itemsep}{4pt}
+        \item \textbf{Birebir eşdeğerlik:} Gürültüsüz 8 konfigürasyonun tamamında Simulink vs. saf MATLAB: $\mathbf{\max|\Delta| = 0.00\times 10^{0}}$
+        \item \textbf{Kâhin bilgisi yok:} $P_{\mathrm{alt}}.R$ tüm senaryolarda \textbf{nominal} tutulur
+        \item \textbf{Gerçek fiziksel $U_{j,\max}$:} $[4F_{\max},\,F_{\max},\,F_{\max},\,2c_{\mathrm{yaw}}F_{\max}]$
+        \item \textbf{Adil manevra ölçütü:} S4\_man hatası S0\_man bazına göre ölçülür
+      \end{itemize}
+    }
+    \ablock{Sonuç Özeti}{%
+      \small Tüm 102 Simulink koşusunda \textbf{0 yanlış alarm}!
+    }
+  }
+\end{slide}
+
+% ==================================================================== 4
+\begin{slide}{Quadcopter Dinamiği, Mikser ve Fiziksel Parametreler}
+  \twocol{0.52}{0.45}{%
+    \sblock{6 SD Doğrusal Olmayan Model (\texttt{plant\_dynamics.m})}{%
+      \small
+      \begin{align*}
+        \dot{x} &= v_x,\quad \dot{y} = v_y,\quad \dot{z} = v_z \\
+        \dot{v}_x &= (c_\phi s_\theta c_\psi + s_\phi s_\psi)\,U_1/m \\
+        \dot{v}_y &= (c_\phi s_\theta s_\psi - s_\phi c_\psi)\,U_1/m \\
+        \dot{v}_z &= -g + c_\phi c_\theta\,U_1/m \\
+        \dot{\phi} &= p,\quad \dot{\theta} = q,\quad \dot{\psi} = r \quad (\text{küçük açı}) \\
+        \dot{p} &= \tfrac{I_{yy}-I_{zz}}{I_{xx}}qr + \tfrac{l}{I_{xx}}U_2,\quad
+        \dot{q} = \tfrac{I_{zz}-I_{xx}}{I_{yy}}pr + \tfrac{l}{I_{yy}}U_3 \\
+        \dot{r} &= \tfrac{I_{xx}-I_{yy}}{I_{zz}}pq + \tfrac{1}{I_{zz}}U_4
+      \end{align*}
+      {\scriptsize Not: $U_2, U_3$ kuvvet farkıdır [N]; dinamikte $l = 0.17\,$m ile çarpılır.}
+    }
+  }{%
+    \sblock{AscTec Hummingbird Parametreleri}{%
+      \footnotesize
+      \begin{tabular}{ll}
+        $m_{\mathrm{nom}}$ / $l$ & $0.480\,$kg / $0.17\,$m \\
+        $I_{xx}=I_{yy}$ / $I_{zz}$ & $5.6\!\times\!10^{-3}$ / $8.1\!\times\!10^{-3}\;\mathrm{kg\,m^2}$ \\
+        $T_s$ / $T_{\mathrm{end}}$ & $0.01\,$s (100 Hz) / $30\,$s \\
+        $F_{\max}$ / motor & $2.943\,$N ($T/W = 2.5$) \\
+        $U_{1,\max},\;U_{2,3,\max}$ & $4F_{\max},\;F_{\max}$ \\
+        $U_{4,\max}$ & $2c_{\mathrm{yaw}}F_{\max}$ ($c_{\mathrm{yaw}}=0.016$) \\
+      \end{tabular}
+    }
+    \centering
+    \includegraphics[width=\linewidth,height=44mm,keepaspectratio]{Quadrotor.png}\\
+    {\scriptsize\color{slate}\texttt{Quadrotor} alt sistemi: mikser doyumu + 6 SD dinamik}
+  }
+\end{slide}
+
+% ==================================================================== 5
+\begin{slide}{İrtifa Gözlenebilirlik Analizi ve Sensör Mimarisi}
+  \twocol{0.51}{0.46}{%
+    \sblock{Tek Barometreyle Sabit Bias Gözlenemez}{%
+      \small
+      $x_a = [z,\;\dot{z},\;b]^T$, $\dot{b} = 0$, $C_a = [1\;0\;1]$:
+      \[
+        \mathrm{rank}\begin{bmatrix} C_a \\ C_a A_a \\ C_a A_a^2 \end{bmatrix}
+        = \mathrm{rank}\begin{bmatrix} 1 & 0 & 1 \\ 0 & 1 & 0 \\ 0 & 0 & 0 \end{bmatrix} = 2 < 3
+      \]
+      Ölçüm yalnızca $z + b$ toplamını taşır; bias, irtifa kaymasından ayrılamaz.
+    }
+    \sblock{Yardımcı Sensörlerle Rank = 3}{%
+      \small
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item Barometre: $z_b = z + f + n_b$ ($\sigma_b = 3\,$cm)
+        \item Radar altimetre: $z_r = z + n_r$ ($\sigma_r = 2\,$cm)
+        \item GPS: $z_g = z + n_g$ ($\sigma_g = 10\,$cm)
+        \item Düşey hız: $\dot{z}_m = \dot{z} + n_v$ ($\sigma_v = 1\,$cm/s)
+      \end{itemize}
+      {\scriptsize Not: Tüm sensörler 100 Hz tek hızda örneklenir.}
+    }
+  }{%
+    \vspace*{4mm}
+    \centering
+    \includegraphics[width=\linewidth,height=48mm,keepaspectratio]{Sensors.png}\\[3mm]
+    \sblock{Ortak FTC Arayüzü}{%
+      \footnotesize
+      \texttt{[y\_corr, f\_hat, alarm, info] =}\\
+      \texttt{~~~~ftc\_xxx(y\_main, y\_aux, dU\_app, rst, P)}\\[2mm]
+      İşaret kuralı: \textbf{$z_{\mathrm{corr}} = z_b - \hat{f}$}
+    }
+  }
+\end{slide}
+
+% ==================================================================== 6
+\begin{slide}{Simulink Model Mimarisi (\texttt{quad\_ftc.slx})}
+  \centering
+  \includegraphics[width=\linewidth,height=66mm,keepaspectratio]{top.png}\\[4mm]
+  \begin{minipage}[t]{0.315\linewidth}
+    \sblock{Tek Kaynak Kod}{\small Her MATLAB Function bloğu doğrudan \texttt{sim/blocks/*.m} dosyasından gömülür; Simulink ve MATLAB aynı kodu çalıştırır.}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.315\linewidth}
+    \sblock{Uygulanan İtki Geri Beslemesi}{\small \texttt{FTC}, doyum öncesi komut yerine \texttt{Quadrotor}'dan gelen $\mathbf{U}_{\mathrm{app}} - \mathbf{U}_{\mathrm{trim}}$ ve $c_{\mathrm{prev}}$ kullanır.}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.315\linewidth}
+    \sblock{Sabit Adım Çözücü}{\small \texttt{ode4} (RK4), $T_s = 0.01\,$s; cebirsel döngü \texttt{Unit Delay} ile kırılmıştır.}
+  \end{minipage}
+\end{slide}
+
+% ==================================================================== 7
+\begin{slide}{Yalıtılmış Yürütme: \texttt{Switch Case + Action Subsystem}}
+  \twocol{0.55}{0.42}{%
+    \centering\textbf{\small\color{navy} \texttt{FTC} Alt Sistemi}\\[1mm]
+    \includegraphics[width=\linewidth,height=98mm,keepaspectratio]{FTC.png}
+  }{%
+    \centering\textbf{\small\color{navy} \texttt{Controller} Alt Sistemi}\\[1mm]
+    \includegraphics[width=\linewidth,height=55mm,keepaspectratio]{Controller.png}\\[4mm]
+    \sblock{Mimari Avantajlar}{%
+      \small
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item Seçilmeyen FTC ve kontrolcü dalları \textbf{çalıştırılmaz}.
+        \item \texttt{Case\_PID} için $t=0$ \texttt{reset} portu eklendi.
+        \item \texttt{Merge} bloğu deterministik çıkış sağlar.
+      \end{itemize}
+    }
+  }
+\end{slide}
+
+% ==================================================================== 8
+\begin{slide}{Temel Kontrolcüler: Kaskat LQR vs. Kaskat PID}
+  \twocol{0.48}{0.49}{%
+    \sblock{Kaskat Ayrık Zamanlı LQR (DLQR)}{%
+      \small
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item $Q_{\mathrm{pos}} = \mathrm{diag}(10,10,10,15,15,2)$, $R_{\mathrm{pos}} = 0.1\,I_3$
+        \item $Q_{\mathrm{att}} = \mathrm{diag}(50,50,50,1,1,1)$, $R_{\mathrm{att}} = I_3$
+        \item Düşey ivme sınırı \textbf{yok} ($U_1$ tepe $9.2$--$11.8\,$N)
+        \item İntegral terimi \textbf{yok} (+\%10 kütlede $\sim 10\,$cm sapma)
+      \end{itemize}
+    }
+    \sblock{Kaskat PID}{%
+      \small
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item Filtreli türev (ayrı $\dot{z}$ ölçümü, $\omega_{f}=30/50\,$rad/s)
+        \item Back-calculation anti-windup
+        \item Düşey ivme sınırı $a_{\lim,z} = 6.0\,\mathrm{m/s^2}$ ($U_1 \le 7.59\,$N)
+        \item İntegral terimi \textbf{var} (+\%10 kütle hatası sıfırlanır)
+      \end{itemize}
+    }
+  }{%
+    \sblock{Sürekli Zaman Kapalı Çevrim Kutupları}{%
+      \footnotesize
+      \begin{tabular}{lll}
+        \toprule
+        \textbf{Eksen} & \textbf{LQR} & \textbf{PID} \\
+        \midrule
+        $x,y$ & $-11.45,\;-0.82$ & $-3.01,\;-0.98,\;-0.017$ \\
+        $z$ & $-3.09 \pm 0.39j$ & $-4.34,\;-2.47,\;-0.186$ \\
+        $\phi,\theta$ & $-24.17,\;-7.40$ & $-24.45,\;-7.34,\;-0.085$ \\
+        $\psi$ & $-66.18,\;-7.11$ & $-67.09,\;-6.90,\;-0.080$ \\
+        \bottomrule
+      \end{tabular}
+    }
+    \ablock{Adil Karşılaştırma Notu}{%
+      \small PID'in $U_1$ sınırı, türev filtresi ve integral terimi; tepe hata ($e_{\max}$), kontrol eforu ($J_u$) ve $+\%10$ kütle senaryolarında doğal avantaj sağlar.
+    }
+  }
+\end{slide}
+
+% ==================================================================== 9
+\begin{slide}{Yöntem 1: Parite Uzayı + RLS}
+  \twocol{0.52}{0.45}{%
+    \sblock{Kayan Pencere Tasarımı ($s=15,\;L=16$)}{%
+      \small
+      \begin{itemize}\setlength{\itemsep}{3pt}
+        \item Ölçüm vektörü: $[z_b,\;z_r,\;z_g,\;\dot{z}]^T$
+        \item 3 yapılandırılmış artık: $r_{br}$, $r_{bg}$, $r_{rg}$
+        \item $\dot{z}$ ayrıştırıldı $\Rightarrow$ $\max|WH_u| = 1.16\times 10^{-18}$\\
+        {\scriptsize 16 örnekli pencere ortalamalı fark artıkları; \textbf{kütle hatasından bağımsız}.}
+        \item Eşik: $k_\sigma = 7.0$ (nominal $P_{\mathrm{alt}}.R$), $n_{\mathrm{on}} = 3$, $n_{\mathrm{off}} = 20$, histerezis $0.6\gamma$
+        \item Analitik MDF: $\%50 \to 0.183\,$m, $\%99 \to 0.243\,$m
+        \item RLS unutma faktörü: $\lambda = 0.90$
+      \end{itemize}
+    }
+  }{%
+    \sblock{Arıza Yalıtım Tablosu}{%
+      \small
+      \begin{tabular}{lccc|c}
+        \toprule
+        \textbf{Arızalı Sensör} & $F_{br}$ & $F_{bg}$ & $F_{rg}$ & \textbf{Alarm} \\
+        \midrule
+        Yok & 0 & 0 & 0 & 0 \\
+        \textbf{Barometre} & \textbf{1} & \textbf{1} & \textbf{0} & \textbf{1} \\
+        Radar & 1 & 0 & 1 & 0 \\
+        GPS & 0 & 1 & 1 & 0 \\
+        \bottomrule
+      \end{tabular}
+    }
+    \sblock{Güçlü ve Zayıf Yönler}{%
+      \small
+      \textbf{+} En düşük hesaplama maliyeti ($2.13\times$); $2\times$ gürültüde $\mathrm{FA}=0$.\\
+      \textbf{--} Yüksek eşik ($7\sigma$) rampa ilk tespitini $1.63\,$s'ye uzatır.
+    }
+  }
+\end{slide}
+
+% ==================================================================== 10
+\begin{slide}{Yöntem 2: Çoklu EKF Bankası (Sanal İrtifa Sensörü)}
+  \twocol{0.51}{0.46}{%
+    \sblock{3 Durumlu Filtre Modeli}{%
+      \small
+      $x = [z,\;\dot{z},\;\vartheta]^T$, $\vartheta = 1/m$ (rastgele yürüyüş):
+      \[
+        a = U_{1,\mathrm{app}} c_{\mathrm{prev}}\vartheta - g, \quad
+        x_{k+1} = \begin{bmatrix} z_k + T_s\dot{z}_k + \tfrac{1}{2}T_s^2 a \\ \dot{z}_k + T_s a \\ \vartheta_k \end{bmatrix}
+      \]
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{EKF1}: radar + GPS + $\dot{z}$ (baro hariç)
+        \item \textbf{EKF2}: baro + GPS + $\dot{z}$ (radar hariç)
+        \item \textbf{EKF3}: baro + radar + $\dot{z}$ (varsayılan)
+      \end{itemize}
+      Her filtre \textbf{kendi sensörleriyle} başlatılır (Joseph güncelleme).
+    }
+  }{%
+    \sblock{Normalize Yenilik ve Geçiş Mantığı}{%
+      \small
+      \[
+        J_j(k) = \frac{1}{m_j W}\sum_{i=k-W+1}^{k} r_{j,i}^T S_{j,i}^{-1} r_{j,i}, \quad W = 25
+      \]
+      Geçiş: $J_{\mathrm{cur}} > 2.5$ ve $J_{\mathrm{cand}} < 0.5 J_{\mathrm{cur}}$ ($N_{\mathrm{dwell}}=3$, $N_{\min}=50$).\\[3mm]
+      \textbf{Sanal sensör:} Her durumda $z_{\mathrm{corr}} = \hat{z}_{j^*}$.\\
+      $j^*=1 \Rightarrow \text{alarm}=1$, $\hat{f} = \mathrm{LPF}_{\tau=0.2}(z_b - \hat{z}_1)$.
+    }
+    \ablock{Maliyet Notu}{%
+      \small En yüksek doğruluk ve $20\,$ms tespit; hesap yükü $3.98\times$.
+    }
+  }
+\end{slide}
+
+% ==================================================================== 11
+\begin{slide}{Yöntem 3: Kayan Kipli Gözleyici (SMO -- Tan \& Edwards)}
+  \twocol{0.52}{0.45}{%
+    \sblock{Artırılmış Ön Filtreli Sistem}{%
+      \small
+      $z_f' = -\lambda_f z_f + \lambda_f z_b$ ($\lambda_f = 10\,$rad/s), $x_a = [z,\;\dot{z},\;z_f]^T$:
+      \begin{align*}
+        \dot{\hat{x}}_a &= A_s\hat{x}_a + B_s a + L(y - \hat{x}_a) + E_s\nu \\
+        \nu &= \rho\,\mathrm{sat}\!\left(\frac{z_f - \hat{z}_f}{\varepsilon}\right), \qquad
+        \tau_f \dot{\hat{f}}_{\mathrm{raw}} + \hat{f}_{\mathrm{raw}} = \nu
+      \end{align*}
+      $L(1,2) = 1$ tamamlayıcı filtre yapısı nedeniyle $\hat{x}_a(2)$ ve kütle uyuşmazlığı $\hat{f}$ kestiriminden ayrışıktır.
+    }
+  }{%
+    \sblock{Sınır Tabakası İyileştirmesi}{%
+      \small
+      \begin{itemize}\setlength{\itemsep}{3pt}
+        \item Eski: $\varepsilon = 0.30\,$m, $n_{\mathrm{sub}}=10$ (doyum yok, kalıcı hata $\%1.0$)
+        \item \textbf{Yeni:} $\varepsilon = 0.05\,$m, $n_{\mathrm{sub}}=30$, $\rho=3.0$ ($k_{\mathrm{sl}}h = 0.200 \ll 2$, kalıcı hata $\mathbf{\%0.17}$)
+        \item Alarm: $|\hat{f}_{\mathrm{raw}}| > 0.10\,$m ($N=10$), bırakma $0.05\,$m ($N_{\mathrm{off}}=50$)
+        \item Lyapunov koşulu $A_e^T P_l + P_l A_e \prec 0$ ve $E_s^T P_l = FC$ sağlanır
+      \end{itemize}
+    }
+    \sblock{Rampa Avantajı}{%
+      \small Rampa son 5 s kestirim hatasında en iyi: \textbf{1.0 cm}!
+    }
+  }
+\end{slide}
+
+% ==================================================================== 12
+\begin{slide}{Arızasız Performans (S0) ve Yanlış Alarm Testleri}
+  \begin{center}
+    \vspace*{6mm}
+    \scalebox{1.08}{\input{tab/tab_S0.tex}}
+  \end{center}
+  \vspace*{6mm}
+  \twocol{0.48}{0.48}{%
+    \sblock{Sıfır Yanlış Alarm}{%
+      \small 102 Simulink + 102 saf MATLAB + 102 Python koşusunun \textbf{hiçbirinde} yanlış alarm oluşmadı ($\mathrm{FA} = 0$, toplam süre $= 0\,$s).
+    }
+  }{%
+    \sblock{EKF Sanal Sensör Etkisi}{%
+      \small S0'da dahi Kalman filtreleme ham barometre gürültüsünü ($\sigma = 3\,$cm) bastırarak $\mathrm{RMSE}_z$'yi yarıdan fazla düşürür ($3.2 \to 1.5\,$mm).
+    }
+  }
+\end{slide}
+
+% ==================================================================== 13
+\begin{slide}{S1 vs. S2: Gerçek İrtifa Yanıtı (6 Konfigürasyon)}
+  \centering
+  \includegraphics[width=\linewidth,height=105mm,keepaspectratio]{compare_z_step.png}
+\end{slide}
+
+% ==================================================================== 14
+\begin{slide}{S2 Performans Ölçütleri ($-1\,$m Basamak Bias)}
+  \centering
+  \includegraphics[width=\linewidth,height=105mm,keepaspectratio]{compare_bars_S2.png}
+\end{slide}
+
+% ==================================================================== 15
+\begin{slide}{Yöntem Tanı Sinyalleri (LQR, S2)}
+  \centering
+  \includegraphics[width=\linewidth,height=105mm,keepaspectratio]{diagnostics_LQR.png}
+\end{slide}
+
+% ==================================================================== 16
+\begin{slide}{Uygulanan İtki Tepkisi ve Alarm Zamanlaması}
+  \twocol{0.49}{0.49}{%
+    \centering\textbf{\small\color{navy} LQR}\\[1mm]
+    \includegraphics[width=\linewidth,height=98mm,keepaspectratio]{thrust_alarm_LQR.png}
+  }{%
+    \centering\textbf{\small\color{navy} PID ($U_1 \le 7.59\,$N sınırı)}\\[1mm]
+    \includegraphics[width=\linewidth,height=98mm,keepaspectratio]{thrust_alarm_PID.png}
+  }
+\end{slide}
+
+% ==================================================================== 17
+\begin{slide}{Basamak ve Rampa (Drift) Arıza Kestirimi}
+  \centering
+  \includegraphics[width=\linewidth,height=105mm,keepaspectratio]{compare_fhat_ramp.png}
+\end{slide}
+
+% ==================================================================== 18
+\begin{slide}{Konfigürasyon İncelemesi: Çoklu EKF (Basamak \& Rampa)}
+  \twocol{0.49}{0.49}{%
+    \centering\textbf{\small\color{navy} LQR + Çoklu EKF}\\[1mm]
+    \includegraphics[width=\linewidth,height=98mm,keepaspectratio]{LQR_EKF.png}
+  }{%
+    \centering\textbf{\small\color{navy} PID + Çoklu EKF}\\[1mm]
+    \includegraphics[width=\linewidth,height=98mm,keepaspectratio]{PID_EKF.png}
+  }
+\end{slide}
+
+% ==================================================================== 19
+\begin{slide}{Konfigürasyon İncelemesi: Parite+RLS ve SMO (PID)}
+  \twocol{0.49}{0.49}{%
+    \centering\textbf{\small\color{navy} PID + Parite+RLS}\\[1mm]
+    \includegraphics[width=\linewidth,height=98mm,keepaspectratio]{PID_Parity.png}
+  }{%
+    \centering\textbf{\small\color{navy} PID + SMO}\\[1mm]
+    \includegraphics[width=\linewidth,height=98mm,keepaspectratio]{PID_SMO.png}
+  }
+\end{slide}
+
+% ==================================================================== 20
+\begin{slide}{Duyarlılık ve Dayanıklılık Özeti (8 Senaryo)}
+  \centering
+  \includegraphics[width=\linewidth,height=105mm,keepaspectratio]{compare_robustness.png}
+\end{slide}
+
+% ==================================================================== 21
+\begin{slide}{Kütle (+\%10), 2$\times$ Gürültü ve Manevra Zaman Serileri}
+  \centering
+  \includegraphics[width=\linewidth,height=105mm,keepaspectratio]{compare_robustness_time.png}
+\end{slide}
+
+% ==================================================================== 22
+\begin{slide}{İstatistiksel Tutarlılık: 5 Gürültü Tohumu}
+  \centering
+  \includegraphics[width=\linewidth,height=58mm,keepaspectratio]{compare_seeds.png}\\[4mm]
+  \scalebox{0.92}{\input{tab/tab_seeds.tex}}
+\end{slide}
+
+% ==================================================================== 23
+\begin{slide}{Hesaplama Yükü ve Doğruluk--Efor--Maliyet Dengesi}
+  \centering
+  \includegraphics[width=\linewidth,height=68mm,keepaspectratio]{compare_cost_tradeoff.png}\\[4mm]
+  \scalebox{0.95}{\input{tab/tab_cost.tex}}
+\end{slide}
+
+% ==================================================================== 24
+\begin{slide}{Genel Sıralama (8 Arıza Senaryosu Ortalaması)}
+  \centering
+  \includegraphics[width=\linewidth,height=60mm,keepaspectratio]{compare_ranking.png}\\[3mm]
+  \resizebox{\linewidth}{!}{\input{tab/tab_rank.tex}}
+\end{slide}
+
+% ==================================================================== 25
+\begin{slide}{Mühendislik Bulguları, Kısıtlar ve Sonuç}
+  \twocol{0.51}{0.46}{%
+    \sblock{Temel Sonuçlar}{%
+      \small
+      \begin{itemize}\setlength{\itemsep}{4pt}
+        \item \textbf{PID + Çoklu EKF (1. sıra, ort. 1.17):} En düşük $\mathrm{RMSE}_z$ ($0.9\,$mm S2), en hızlı tespit ($20\,$ms), en düşük efor ($J_u=0.120$ ort.), $\mathrm{FA}=0$.
+        \item \textbf{SMO ($\varepsilon=0.05\,$m):} Rampa hatasında en iyi ($1.0\,$cm), kütle hatasından bağımsız; ancak tespit süresi $0.10\,$s.
+        \item \textbf{Parite+RLS ($k_\sigma=7.0$):} En hafif algoritma ($2.13\times$), kütle hatasından bağımsız; yüksek eşik rampa tespitini $1.63\,$s'ye uzatır.
+      \end{itemize}
+    }
+  }{%
+    \sblock{Kısıtlar ve Gelecek Çalışma}{%
+      \small
+      \begin{itemize}\setlength{\itemsep}{4pt}
+        \item Tek hızda (100 Hz) GPS varsayımı
+        \item Düz zemin radar altimetre varsayımı
+        \item PID vs. LQR: integral terimi ve $a_{\lim,z}$ farkı (LQI ile genişletilmeli)
+        \item Gelecek: çoklu örnekleme hızı, rüzgâr, eşzamanlı sensör/eyleyici arızası ve gömülü işlemci (SITL/HIL) testi
+      \end{itemize}
+    }
+  }
+\end{slide}
+
+% ==================================================================== 26
+\begin{slide}{Görev Dağılımı ve Kaynakça}
+  \twocol{0.44}{0.53}{%
+    \sblock{Görev Dağılımı}{%
+      \small
+      \textbf{Levent Emre NALİCİ:} Model, hover doğrusallaştırma, LQR\\[1.5mm]
+      \textbf{Muhammed Furkan KELEŞ:} PID, test altyapısı, raporlama\\[1.5mm]
+      \textbf{Ali Muaz MAZAK:} Parite uzayı + RLS\\[1.5mm]
+      \textbf{Abdullah Kadir SEVER:} Çoklu EKF bankası\\[1.5mm]
+      \textbf{Beyza ÖZ:} SMO ve performans ölçütleri
+    }
+  }{%
+    \sblock{Temel Kaynaklar}{%
+      \scriptsize
+      [1] Han, Wang \& Shen (2018), \textit{Proc. IMechE Part G}, 232(4), 783--796.\\[1mm]
+      [2] Patan \& Çalışkan (2022), \textit{Proc. IMechE Part G}, 236(2), 417--433.\\[1mm]
+      [3] Wang, Huang \& Zhang (2021), \textit{Complexity}, 6672812.\\[1mm]
+      [4] Nguyen \& Pitakwatchara (2023), \textit{Drones}, 7(3), 156.\\[1mm]
+      [5] Tan \& Edwards (2002), \textit{Automatica}, 38(10), 1815--1821.\\[1mm]
+      [6] Bresciani (2008), Lund University M.Sc. Thesis.\\[1mm]
+      [7] Isermann (2006), \textit{Fault-Diagnosis Systems}, Springer.\\[1mm]
+      [8] Jiang \& Yu (2012), \textit{Annual Reviews in Control}, 36(1), 60--72.
+    }
+  }
+  \vspace*{10mm}
+  \begin{center}
+    {\LARGE\bfseries\color{navy} Teşekkürler -- Sorularınız?}
+  \end{center}
+\end{slide}
+
+\end{document}

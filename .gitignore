@@ -1,0 +1,23 @@
+# Ucuncu taraf araclar (ayri kurulur)
+tools/
+
+# Simulink / MATLAB onbellek
+slprj/
+*.slxc
+*.asv
+*.autosave
+
+# Python
+__pycache__/
+*.pyc
+
+# LaTeX ara dosyalari
+*.aux
+*.log
+*.out
+*.toc
+*.nav
+*.snm
+
+# macOS
+.DS_Store
